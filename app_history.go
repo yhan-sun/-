@@ -136,7 +136,7 @@ func (a *App) ExportUserData() (map[string]interface{}, error) {
 	data := a.store.ExportData()
 	return map[string]interface{}{
 		"success":     true,
-		"version":     "7.9.0",
+		"version":     "1.0.0",
 		"brand":       "牛油果短剧",
 		"exported_at": time.Now().UnixMilli(),
 		"history":     data.History,

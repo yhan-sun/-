@@ -55,7 +55,7 @@ go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIde
 ```
 打包完成后将在 `bin/` 目录下生成：
 - `bin/牛油果短剧.app`
-- `bin/牛油果短剧-7.9.0-arm64.dmg`
+- `bin/牛油果短剧-1.0.0-arm64.dmg`
 
 ## 许可证
 MIT License

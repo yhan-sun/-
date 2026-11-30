@@ -1,0 +1,194 @@
+name: Build and Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Release version (without v prefix, e.g. 1.0.0)'
+        required: true
+        default: '1.0.0'
+
+permissions:
+  contents: write
+
+jobs:
+  build-macos:
+    name: Build macOS (${{ matrix.goarch }})
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest
+            goarch: arm64
+            name: macos-arm64
+          - runner: macos-13
+            goarch: amd64
+            name: macos-amd64
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Determine Version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building version ${VERSION}"
+
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          go test ./... -skip 'Live|TestLandpageAndResolve|TestEnsureFullEpisodeReal|TestFindBinariesAndScripts'
+          node --test frontend/shim.test.cjs
+
+      - name: Copy FFmpeg if available
+        shell: bash
+        run: |
+          mkdir -p bin
+          if command -v ffmpeg >/dev/null 2>&1; then
+            echo "Found system ffmpeg at $(command -v ffmpeg), bundling..."
+            cp "$(command -v ffmpeg)" bin/ffmpeg
+            chmod +x bin/ffmpeg
+          fi
+
+      - name: Package macOS App & DMG
+        shell: bash
+        env:
+          APP_VERSION: ${{ steps.version.outputs.VERSION }}
+        run: |
+          chmod +x ./scripts/package-macos.sh
+          ./scripts/package-macos.sh
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: |
+            bin/*.dmg
+            bin/*.zip
+          if-no-files-found: error
+
+  build-windows:
+    name: Build Windows (amd64)
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version: '1.23'
+          cache: true
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Determine Version
+        id: version
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+          else
+            VERSION="${GITHUB_REF_NAME#v}"
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "Building version ${VERSION}"
+
+      - name: Run Unit Tests
+        shell: bash
+        run: |
+          go test ./... -skip "Live|TestLandpageAndResolve|TestEnsureFullEpisodeReal|TestFindBinariesAndScripts"
+          node --test frontend/shim.test.cjs
+
+      - name: Build Windows Executable
+        shell: bash
+        run: |
+          mkdir -p bin
+          go build -tags production -ldflags "-s -w -H windowsgui" -o "bin/牛油果短剧.exe" .
+
+      - name: Bundle Decryptor Assets
+        shell: bash
+        run: |
+          mkdir -p bin/decryptor
+          cp pkg/media/decryptor/xg_worker.js bin/decryptor/
+          cp pkg/media/decryptor/decrypt_helper.cjs bin/decryptor/
+
+      - name: Package Windows ZIP
+        shell: pwsh
+        run: |
+          $ver = "${{ steps.version.outputs.VERSION }}"
+          $zipName = "牛油果短剧-$ver-windows-amd64.zip"
+          Compress-Archive -Path "bin\牛油果短剧.exe", "bin\decryptor" -DestinationPath "bin\$zipName"
+          Get-ChildItem -Path "bin\$zipName"
+
+      - name: Upload Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-amd64
+          path: bin/*.zip
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    needs: [build-macos, build-windows]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Download all build artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: release-assets
+          merge-multiple: true
+
+      - name: Determine Version & Tag
+        id: release_info
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            VERSION="${{ inputs.version }}"
+            TAG_NAME="v${VERSION}"
+          else
+            TAG_NAME="${GITHUB_REF_NAME}"
+            VERSION="${TAG_NAME#v}"
+          fi
+          echo "TAG_NAME=${TAG_NAME}" >> "$GITHUB_OUTPUT"
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+          ls -lh release-assets
+
+      - name: Create or Update GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.release_info.outputs.TAG_NAME }}
+          name: 牛油果短剧 v${{ steps.release_info.outputs.VERSION }}
+          files: release-assets/*
+          generate_release_notes: true
+          draft: false
+          prerelease: false

@@ -4,7 +4,8 @@ set -euo pipefail
 DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 
-echo "=== Building Niuyouguo Player (Go + Wails with production tags) ==="
+VERSION="${APP_VERSION:-${1:-1.0.0}}"
+echo "=== Building Niuyouguo Player v${VERSION} (Go + Wails with production tags) ==="
 mkdir -p bin
 go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" -o "bin/niuyouguo-player" .
 
@@ -32,7 +33,7 @@ mkdir -p "${RESOURCES}/decryptor"
 cp pkg/media/decryptor/xg_worker.js "${RESOURCES}/decryptor/"
 cp pkg/media/decryptor/decrypt_helper.cjs "${RESOURCES}/decryptor/"
 
-cat << 'EOF' > "${CONTENTS}/Info.plist"
+cat << EOF > "${CONTENTS}/Info.plist"
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
@@ -46,9 +47,9 @@ cat << 'EOF' > "${CONTENTS}/Info.plist"
     <key>CFBundleIdentifier</key>
     <string>com.niuyouguo.player</string>
     <key>CFBundleVersion</key>
-    <string>7.9.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleShortVersionString</key>
-    <string>7.9.0</string>
+    <string>${VERSION}</string>
     <key>CFBundleExecutable</key>
     <string>niuyouguo-player</string>
     <key>LSMinimumSystemVersion</key>
@@ -91,13 +92,16 @@ echo "=== Ad-hoc signing & removing quarantine ==="
 codesign --force --deep --sign - "${APP_BUNDLE}"
 xattr -cr "${APP_BUNDLE}"
 
-echo "=== Packaging DMG ==="
-DMG_PATH="bin/${APP_NAME}-7.9.0-$(go env GOARCH).dmg"
-rm -f "${DMG_PATH}"
+echo "=== Packaging DMG & ZIP ==="
+DMG_PATH="bin/${APP_NAME}-${VERSION}-$(go env GOARCH).dmg"
+ZIP_PATH="bin/${APP_NAME}-${VERSION}-$(go env GOARCH).zip"
+rm -f "${DMG_PATH}" "${ZIP_PATH}"
 hdiutil create -volname "${APP_NAME}" -srcfolder "${APP_BUNDLE}" -ov -format UDZO "${DMG_PATH}"
 xattr -cr "${DMG_PATH}"
+(cd bin && zip -r -y -q "${APP_NAME}-${VERSION}-$(go env GOARCH).zip" "${APP_NAME}.app")
 
 echo "=== Packaging Complete ==="
 echo "App Bundle: ${APP_BUNDLE}"
 echo "DMG:        ${DMG_PATH}"
-ls -lh "${DMG_PATH}"
+echo "ZIP:        ${ZIP_PATH}"
+ls -lh "${DMG_PATH}" "${ZIP_PATH}"
