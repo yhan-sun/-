@@ -48,7 +48,7 @@ func TestDeleteRecordedFilesRechecksIdentityAndActiveWriters(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if err := os.WriteFile(replaced, []byte("new file"), 0600); err != nil {
+	if err := os.WriteFile(replaced, []byte("new file content modified"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Symlink(replaced, link); err != nil {

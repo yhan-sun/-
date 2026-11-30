@@ -5,9 +5,19 @@ DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$DIR"
 
 VERSION="${APP_VERSION:-${1:-1.0.0}}"
-echo "=== Building Niuyouguo Player v${VERSION} (Go + Wails with production tags) ==="
+ARCH="${APP_ARCH:-universal}"
+echo "=== Building Niuyouguo Player v${VERSION} (${ARCH}) (Go + Wails with production tags) ==="
 mkdir -p bin
-go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" -o "bin/niuyouguo-player" .
+export CGO_ENABLED=1
+
+if [ "$ARCH" = "universal" ]; then
+    echo "=== Building arm64 and amd64 binaries for Universal build ==="
+    GOARCH=arm64 go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" -o "bin/niuyouguo-player-arm64" .
+    GOARCH=amd64 go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" -o "bin/niuyouguo-player-amd64" .
+    lipo -create -output "bin/niuyouguo-player" "bin/niuyouguo-player-arm64" "bin/niuyouguo-player-amd64"
+else
+    GOARCH="${ARCH}" go build -tags production -ldflags "-s -w -extldflags '-framework UniformTypeIdentifiers'" -o "bin/niuyouguo-player" .
+fi
 
 APP_NAME="牛油果短剧"
 APP_BUNDLE="bin/${APP_NAME}.app"
@@ -93,12 +103,12 @@ codesign --force --deep --sign - "${APP_BUNDLE}"
 xattr -cr "${APP_BUNDLE}"
 
 echo "=== Packaging DMG & ZIP ==="
-DMG_PATH="bin/${APP_NAME}-${VERSION}-$(go env GOARCH).dmg"
-ZIP_PATH="bin/${APP_NAME}-${VERSION}-$(go env GOARCH).zip"
+DMG_PATH="bin/${APP_NAME}-${VERSION}-${ARCH}.dmg"
+ZIP_PATH="bin/${APP_NAME}-${VERSION}-${ARCH}.zip"
 rm -f "${DMG_PATH}" "${ZIP_PATH}"
 hdiutil create -volname "${APP_NAME}" -srcfolder "${APP_BUNDLE}" -ov -format UDZO "${DMG_PATH}"
 xattr -cr "${DMG_PATH}"
-(cd bin && zip -r -y -q "${APP_NAME}-${VERSION}-$(go env GOARCH).zip" "${APP_NAME}.app")
+(cd bin && zip -r -y -q "${APP_NAME}-${VERSION}-${ARCH}.zip" "${APP_NAME}.app")
 
 echo "=== Packaging Complete ==="
 echo "App Bundle: ${APP_BUNDLE}"

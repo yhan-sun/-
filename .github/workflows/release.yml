@@ -16,18 +16,8 @@ permissions:
 
 jobs:
   build-macos:
-    name: Build macOS (${{ matrix.goarch }})
-    runs-on: ${{ matrix.runner }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - runner: macos-latest
-            goarch: arm64
-            name: macos-arm64
-          - runner: macos-13
-            goarch: amd64
-            name: macos-amd64
+    name: Build macOS (Universal)
+    runs-on: macos-latest
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -71,10 +61,11 @@ jobs:
             chmod +x bin/ffmpeg
           fi
 
-      - name: Package macOS App & DMG
+      - name: Package macOS App & DMG (Universal)
         shell: bash
         env:
           APP_VERSION: ${{ steps.version.outputs.VERSION }}
+          APP_ARCH: universal
         run: |
           chmod +x ./scripts/package-macos.sh
           ./scripts/package-macos.sh
@@ -82,7 +73,7 @@ jobs:
       - name: Upload Artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: ${{ matrix.name }}
+          name: macos-universal
           path: |
             bin/*.dmg
             bin/*.zip

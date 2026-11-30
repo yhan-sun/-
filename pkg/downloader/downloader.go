@@ -440,7 +440,7 @@ func (d *Downloader) DeleteRecordedFiles(files map[string]os.FileInfo) (count in
 		}
 		info, err := os.Lstat(path)
 		if err == nil {
-			if !info.Mode().IsRegular() || !os.SameFile(info, recorded) {
+			if !info.Mode().IsRegular() || !os.SameFile(info, recorded) || !info.ModTime().Equal(recorded.ModTime()) {
 				failures = append(failures, fmt.Errorf("《%s》已变更，请刷新后重试", filepath.Base(path)))
 				continue
 			}
